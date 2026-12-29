@@ -1,4 +1,45 @@
+x-app: &app
+  build: .
+  image: rag-server:local
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    # Inside Compose, services are reached by name, not localhost.
+    DATABASE_URL: postgresql+asyncpg://rag_app:change-me@postgres:5432/rag_server
+    MIGRATION_DATABASE_URL: postgresql+psycopg://rag_app:change-me@postgres:5432/rag_server
+    REDIS_URL: redis://redis:6379/0
+    QDRANT_URL: http://qdrant:6333
+    STORAGE_DIR: /data/files
+    MODEL_DIR: /data/models
+
 services:
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/health/live', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -6,7 +47,7 @@ services:
       POSTGRES_USER: rag_app
       POSTGRES_PASSWORD: change-me
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,13 +59,13 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6380:6379"
 
   qdrant:
     image: qdrant/qdrant:v1.12.4
     ports:
-      - "6333:6333"
-      - "6334:6334"
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
     volumes:
       - qdrant_data:/qdrant/storage
 

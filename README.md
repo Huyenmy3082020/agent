@@ -4,7 +4,44 @@ FastAPI service for the AI Employee Assistant's multi-tenant knowledge base,
 document processing and retrieval stack. It implements the Foundation schema
 defined in [`../RAG_Server_BRD_SRS.md`](../RAG_Server_BRD_SRS.md).
 
-## Current delivery — Phase 1 foundation
+## Try it locally
+
+```powershell
+Copy-Item .env.example .env      # then set OPENAI_API_KEY in .env
+docker compose up -d --build
+```
+
+Open <http://localhost:8000> for the test page or <http://localhost:8000/docs> for
+the API. Run `docker compose up -d` again after changing `.env`. The first start
+downloads the bge-m3 model (about 590 MB) into `data/models`; uploaded files are
+kept in `data/files`. Both are excluded from Git.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /v1/knowledge-bases` | Create a knowledge base |
+| `POST /v1/knowledge-bases/{id}/documents` | Upload a PDF, DOCX, TXT or MD file; processed in the background |
+| `GET /v1/documents/{id}` | Processing status: `processing`, `published` or `failed` |
+| `POST /v1/chat` | Retrieve passages and answer with sources |
+
+How it works: text is split into 512-token chunks, embedded on the CPU with
+`BAAI/bge-m3` (int8 ONNX export) and searched in Qdrant. The question and the
+passages found are sent to OpenAI (`OPENAI_MODEL`) with `store=false`. Without
+`OPENAI_API_KEY`, `/v1/chat` returns only the passages.
+
+Scanned PDF pages are read with Tesseract OCR (Vietnamese and English) inside the
+container, at roughly 5 seconds a page. OCR can misread accents, so check important
+figures against the original.
+
+Known limits: search is dense only (no hybrid
+search or reranking), each question is answered without chat history, documents
+publish without review, and processing runs inside the single API process rather
+than a separate worker.
+
+**Do not expose this to a network yet.** `DEV_AUTH=true` gives every caller the same
+fixed tenant and user. It only works with `APP_ENV=development`; in any other
+setup the API answers 503 until Core IAM is connected.
+
+## Phase 1 foundation
 
 - New Git repository and Python 3.12/FastAPI baseline.
 - Versioned Alembic migration for the PostgreSQL metadata store.
@@ -39,10 +76,10 @@ needs a separate reviewed migration rather than a blind conversion.
    python -m pip install -e ".[dev]"
    ```
 
-3. Review the migration, then apply it once to the intended empty database:
+3. Review the migration, then apply it once to the intended empty database.
+   Alembic reads `MIGRATION_DATABASE_URL` from the environment or `.env`:
 
    ```powershell
-   $env:MIGRATION_DATABASE_URL = "postgresql+psycopg://<user>:<password>@<host>:5432/<database>"
    alembic upgrade head
    ```
 
@@ -54,8 +91,16 @@ needs a separate reviewed migration rather than a blind conversion.
    pytest
    ```
 
-For local infrastructure only, use `docker compose up -d`. Replace the sample
-development password before any non-local deployment.
+## Run everything locally with Docker
+
+```powershell
+docker compose up -d --build
+```
+
+This starts PostgreSQL, Redis and Qdrant, applies the migration, then serves the
+API at <http://localhost:8000/docs>. Ports are published on localhost only;
+PostgreSQL uses 5433 and Redis 6380 to avoid clashing with other local projects.
+Replace the sample development password before any non-local deployment.
 
 ## Database tables in revision `20261228_0001`
 
@@ -74,9 +119,9 @@ the authoritative decision is unavailable.
 
 | Phase | Scope | Status |
 |---|---|---|
-| 1. Foundation | Repository, metadata DB, KB/document lifecycle, Core IAM contract, object storage | In progress — schema ready; needs database endpoint and Core IAM contract |
-| 2. Processing | Parser/OCR, chunking, embedding, Qdrant indexing, worker queues | Planned |
-| 3. Retrieval | Hybrid search, ACL re-check, reranking, citations, Agent API | Planned |
+| 1. Foundation | Repository, metadata DB, KB/document lifecycle, Core IAM contract, object storage | In progress — create, upload and status work locally; needs Core IAM contract and object storage |
+| 2. Processing | Parser/OCR, chunking, embedding, Qdrant indexing, worker queues | In progress — OCR for PDFs works; no separate worker yet |
+| 3. Retrieval | Hybrid search, ACL re-check, reranking, citations, Agent API | In progress — dense search and cited answers only |
 | 4. Production MVP | Quota, audit completion, monitoring, UAT, backup/restore | Planned |
 | 5. Quality | Playground, feedback, datasets, evaluation | Planned |
 | 6. Fine-tuning | Training, registry, deployments and rollback | Planned |

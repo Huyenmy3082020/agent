@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import os
 from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app.core.config import settings
 from app.db.base import Base
 from app.models import ALL_MODELS  # noqa: F401 - registers declarative metadata
 
@@ -17,7 +17,8 @@ target_metadata = Base.metadata
 
 
 def get_url() -> str:
-    return os.getenv("MIGRATION_DATABASE_URL", config.get_main_option("sqlalchemy.url"))
+    """MIGRATION_DATABASE_URL from the environment, then `.env`, then the local default."""
+    return settings.migration_database_url
 
 
 def run_migrations_offline() -> None:

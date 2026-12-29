@@ -80,7 +80,9 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name="pk_documents"),
         sa.UniqueConstraint("tenant_id", "id", name="uq_document_tenant_id"),
     )
-    op.create_index("ix_document_tenant_kb_status", "documents", ["tenant_id", "knowledge_base_id", "status"])
+    op.create_index(
+        "ix_document_tenant_kb_status", "documents", ["tenant_id", "knowledge_base_id", "status"]
+    )
     op.create_index("ix_document_tenant_checksum", "documents", ["tenant_id", "checksum"])
 
     op.create_table(
@@ -113,7 +115,9 @@ def upgrade() -> None:
         ),
         sa.PrimaryKeyConstraint("id", name="pk_document_versions"),
         sa.UniqueConstraint("tenant_id", "document_id", "id", name="uq_document_version_parent_id"),
-        sa.UniqueConstraint("tenant_id", "document_id", "version_number", name="uq_document_version_number"),
+        sa.UniqueConstraint(
+            "tenant_id", "document_id", "version_number", name="uq_document_version_number"
+        ),
     )
     op.create_index(
         "ix_document_version_retrieval",
@@ -140,13 +144,21 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=NOW),
         sa.ForeignKeyConstraint(
             ["tenant_id", "document_id", "document_version_id"],
-            ["document_versions.tenant_id", "document_versions.document_id", "document_versions.id"],
+            [
+                "document_versions.tenant_id",
+                "document_versions.document_id",
+                "document_versions.id",
+            ],
             name="fk_document_chunks_tenant_id_document_versions",
             ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_document_chunks"),
         sa.UniqueConstraint(
-            "tenant_id", "document_id", "document_version_id", "sequence_number", name="uq_chunk_sequence"
+            "tenant_id",
+            "document_id",
+            "document_version_id",
+            "sequence_number",
+            name="uq_chunk_sequence",
         ),
     )
     op.create_index(
@@ -203,9 +215,13 @@ def upgrade() -> None:
             ondelete="RESTRICT",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_vector_indexes"),
-        sa.UniqueConstraint("tenant_id", "knowledge_base_id", "index_version", name="uq_vector_index_version"),
+        sa.UniqueConstraint(
+            "tenant_id", "knowledge_base_id", "index_version", name="uq_vector_index_version"
+        ),
     )
-    op.create_index("ix_vector_index_active", "vector_indexes", ["tenant_id", "knowledge_base_id", "status"])
+    op.create_index(
+        "ix_vector_index_active", "vector_indexes", ["tenant_id", "knowledge_base_id", "status"]
+    )
 
     op.create_table(
         "jobs",
@@ -251,7 +267,12 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=NOW),
         sa.PrimaryKeyConstraint("id", name="pk_acl_projections"),
         sa.UniqueConstraint(
-            "tenant_id", "resource_type", "resource_id", "principal_type", "principal_id", "permission",
+            "tenant_id",
+            "resource_type",
+            "resource_id",
+            "principal_type",
+            "principal_id",
+            "permission",
             name="uq_acl_projection",
         ),
     )
@@ -270,7 +291,9 @@ def upgrade() -> None:
         sa.Column("delegated_user_id", UUID),
         sa.Column("request_id", sa.String(128), nullable=False),
         sa.Column("query_hash", sa.String(128), nullable=False),
-        sa.Column("knowledge_base_ids", JSON, nullable=False, server_default=sa.text("'[]'::jsonb")),
+        sa.Column(
+            "knowledge_base_ids", JSON, nullable=False, server_default=sa.text("'[]'::jsonb")
+        ),
         sa.Column("retrieval_config", JSON, nullable=False, server_default=sa.text("'{}'::jsonb")),
         sa.Column("result_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("latency_ms", sa.Integer()),
@@ -296,7 +319,9 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name="pk_usage_events"),
         sa.UniqueConstraint("tenant_id", "idempotency_key", name="uq_usage_event_idempotency"),
     )
-    op.create_index("ix_usage_tenant_metric_created", "usage_events", ["tenant_id", "metric", "occurred_at"])
+    op.create_index(
+        "ix_usage_tenant_metric_created", "usage_events", ["tenant_id", "metric", "occurred_at"]
+    )
 
     op.create_table(
         "audit_logs",
@@ -313,7 +338,9 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=NOW),
         sa.PrimaryKeyConstraint("id", name="pk_audit_logs"),
     )
-    op.create_index("ix_audit_tenant_action_created", "audit_logs", ["tenant_id", "action", "created_at"])
+    op.create_index(
+        "ix_audit_tenant_action_created", "audit_logs", ["tenant_id", "action", "created_at"]
+    )
 
     op.create_table(
         "idempotency_requests",

@@ -39,7 +39,9 @@ class KnowledgeBase(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint("tenant_id", "id", name="uq_kb_tenant_id"),
         UniqueConstraint("tenant_id", "name", name="uq_kb_tenant_name"),
         sa.CheckConstraint("chunk_size > 0", name="chunk_size_positive"),
-        sa.CheckConstraint("chunk_overlap >= 0 AND chunk_overlap < chunk_size", name="chunk_overlap_valid"),
+        sa.CheckConstraint(
+            "chunk_overlap >= 0 AND chunk_overlap < chunk_size", name="chunk_overlap_valid"
+        ),
         sa.Index("ix_kb_tenant_status", "tenant_id", "status"),
     )
 
@@ -49,11 +51,17 @@ class KnowledgeBase(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, nullable=False)
     language: Mapped[str] = mapped_column(sa.String(16), nullable=False, server_default="vi")
     embedding_model_key: Mapped[str | None] = mapped_column(sa.String(128))
-    chunk_strategy: Mapped[str] = mapped_column(sa.String(32), nullable=False, server_default="recursive")
+    chunk_strategy: Mapped[str] = mapped_column(
+        sa.String(32), nullable=False, server_default="recursive"
+    )
     chunk_size: Mapped[int] = mapped_column(sa.Integer, nullable=False, server_default="512")
     chunk_overlap: Mapped[int] = mapped_column(sa.Integer, nullable=False, server_default="64")
-    retrieval_strategy: Mapped[str] = mapped_column(sa.String(32), nullable=False, server_default="hybrid")
-    review_required: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, server_default=sa.true())
+    retrieval_strategy: Mapped[str] = mapped_column(
+        sa.String(32), nullable=False, server_default="hybrid"
+    )
+    review_required: Mapped[bool] = mapped_column(
+        sa.Boolean, nullable=False, server_default=sa.true()
+    )
     status: Mapped[str] = mapped_column(sa.String(32), nullable=False, server_default="active")
     config_version: Mapped[int] = mapped_column(sa.Integer, nullable=False, server_default="1")
     config: Mapped[dict[str, Any]] = json_column()
@@ -83,7 +91,9 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     current_published_version_id: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)
     checksum: Mapped[str | None] = mapped_column(sa.String(128))
     tags: Mapped[list[Any]] = json_column(default=list)
-    metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, nullable=False, default=dict
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True))
 
 
@@ -91,13 +101,17 @@ class DocumentVersion(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "document_versions"
     __table_args__ = (
         UniqueConstraint("tenant_id", "document_id", "id", name="uq_document_version_parent_id"),
-        UniqueConstraint("tenant_id", "document_id", "version_number", name="uq_document_version_number"),
+        UniqueConstraint(
+            "tenant_id", "document_id", "version_number", name="uq_document_version_number"
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "document_id"],
             ["documents.tenant_id", "documents.id"],
             ondelete="CASCADE",
         ),
-        sa.Index("ix_document_version_retrieval", "tenant_id", "document_id", "status", "published_at"),
+        sa.Index(
+            "ix_document_version_retrieval", "tenant_id", "document_id", "status", "published_at"
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, nullable=False)
@@ -123,11 +137,19 @@ class DocumentChunk(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "document_chunks"
     __table_args__ = (
         UniqueConstraint(
-            "tenant_id", "document_id", "document_version_id", "sequence_number", name="uq_chunk_sequence"
+            "tenant_id",
+            "document_id",
+            "document_version_id",
+            "sequence_number",
+            name="uq_chunk_sequence",
         ),
         ForeignKeyConstraint(
             ["tenant_id", "document_id", "document_version_id"],
-            ["document_versions.tenant_id", "document_versions.document_id", "document_versions.id"],
+            [
+                "document_versions.tenant_id",
+                "document_versions.document_id",
+                "document_versions.id",
+            ],
             ondelete="CASCADE",
         ),
         sa.Index("ix_chunk_retrieval", "tenant_id", "document_id", "document_version_id", "status"),
@@ -142,7 +164,9 @@ class DocumentChunk(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     token_count: Mapped[int | None] = mapped_column(sa.Integer)
     content_hash: Mapped[str] = mapped_column(sa.String(128), nullable=False)
     source_locator: Mapped[dict[str, Any]] = json_column()
-    metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, nullable=False, default=dict
+    )
     vector_id: Mapped[str | None] = mapped_column(sa.String(255))
     status: Mapped[str] = mapped_column(sa.String(32), nullable=False, server_default="active")
 
@@ -150,16 +174,22 @@ class DocumentChunk(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 class EmbeddingModel(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "embedding_models"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "provider", "model_name", "model_version", name="uq_embedding_model"),
+        UniqueConstraint(
+            "tenant_id", "provider", "model_name", "model_version", name="uq_embedding_model"
+        ),
         UniqueConstraint("tenant_id", "id", name="uq_embedding_model_tenant_id"),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, nullable=False, index=True)
     provider: Mapped[str] = mapped_column(sa.String(64), nullable=False)
     model_name: Mapped[str] = mapped_column(sa.String(255), nullable=False)
-    model_version: Mapped[str] = mapped_column(sa.String(128), nullable=False, server_default="default")
+    model_version: Mapped[str] = mapped_column(
+        sa.String(128), nullable=False, server_default="default"
+    )
     dimension: Mapped[int] = mapped_column(sa.Integer, nullable=False)
-    distance_metric: Mapped[str] = mapped_column(sa.String(32), nullable=False, server_default="cosine")
+    distance_metric: Mapped[str] = mapped_column(
+        sa.String(32), nullable=False, server_default="cosine"
+    )
     status: Mapped[str] = mapped_column(sa.String(32), nullable=False, server_default="active")
     config: Mapped[dict[str, Any]] = json_column()
 
@@ -167,7 +197,9 @@ class EmbeddingModel(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 class VectorIndex(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "vector_indexes"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "knowledge_base_id", "index_version", name="uq_vector_index_version"),
+        UniqueConstraint(
+            "tenant_id", "knowledge_base_id", "index_version", name="uq_vector_index_version"
+        ),
         ForeignKeyConstraint(
             ["tenant_id", "knowledge_base_id"],
             ["knowledge_bases.tenant_id", "knowledge_bases.id"],
@@ -210,7 +242,9 @@ class Job(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     correlation_id: Mapped[str | None] = mapped_column(sa.String(128))
     attempt: Mapped[int] = mapped_column(sa.Integer, nullable=False, server_default="0")
     max_attempts: Mapped[int] = mapped_column(sa.Integer, nullable=False, server_default="3")
-    progress_percent: Mapped[int] = mapped_column(sa.SmallInteger, nullable=False, server_default="0")
+    progress_percent: Mapped[int] = mapped_column(
+        sa.SmallInteger, nullable=False, server_default="0"
+    )
     payload: Mapped[dict[str, Any]] = json_column()
     result: Mapped[dict[str, Any]] = json_column()
     error_code: Mapped[str | None] = mapped_column(sa.String(64))
@@ -223,10 +257,17 @@ class AclProjection(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "acl_projections"
     __table_args__ = (
         UniqueConstraint(
-            "tenant_id", "resource_type", "resource_id", "principal_type", "principal_id", "permission",
+            "tenant_id",
+            "resource_type",
+            "resource_id",
+            "principal_type",
+            "principal_id",
+            "permission",
             name="uq_acl_projection",
         ),
-        sa.Index("ix_acl_lookup", "tenant_id", "resource_type", "resource_id", "permission", "is_active"),
+        sa.Index(
+            "ix_acl_lookup", "tenant_id", "resource_type", "resource_id", "permission", "is_active"
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, nullable=False)
@@ -275,7 +316,9 @@ class UsageEvent(UUIDPrimaryKeyMixin, Base):
     resource_type: Mapped[str | None] = mapped_column(sa.String(64))
     resource_id: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)
     idempotency_key: Mapped[str] = mapped_column(sa.String(255), nullable=False)
-    metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, nullable=False, default=dict)
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, nullable=False, default=dict
+    )
     occurred_at: Mapped[datetime] = mapped_column(
         sa.DateTime(timezone=True), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP")
     )
@@ -283,7 +326,9 @@ class UsageEvent(UUIDPrimaryKeyMixin, Base):
 
 class AuditLog(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "audit_logs"
-    __table_args__ = (sa.Index("ix_audit_tenant_action_created", "tenant_id", "action", "created_at"),)
+    __table_args__ = (
+        sa.Index("ix_audit_tenant_action_created", "tenant_id", "action", "created_at"),
+    )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid, nullable=False)
     actor_type: Mapped[str] = mapped_column(sa.String(32), nullable=False)

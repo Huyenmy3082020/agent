@@ -14,3 +14,6 @@ build/
 *.egg-info/
 .idea/
 .vscode/
+
+# Uploaded files and the downloaded embedding model
+/data/

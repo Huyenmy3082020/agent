@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>RAG Server – trang test</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f8; --card:#fff; --ink:#1c2126; --muted:#626b75;
+    --line:#dde1e5; --accent:#1f6f5c; --on-accent:#fff; --bad:#b3372b; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14181b; --card:#1d2226; --ink:#e7eaed;
+    --muted:#9aa4ae; --line:#333b42; --accent:#5cc2a6; --on-accent:#0d1f1a; --bad:#ef8a7e; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui,sans-serif; }
+  .layout { max-width:1060px; margin:0 auto; padding:24px 16px; display:grid; gap:16px;
+    grid-template-columns:320px minmax(0,1fr); align-items:start; }
+  header { grid-column:1/-1; }
+  h1 { font-size:20px; margin:0; } h2 { font-size:15px; margin:0 0 10px; }
+  .muted { color:var(--muted); font-size:13px; } .bad { color:var(--bad); }
+  .stack { display:grid; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  input,select,textarea,button { font:inherit; color:inherit; }
+  input,select,textarea { width:100%; padding:8px 10px; background:var(--bg);
+    border:1px solid var(--line); border-radius:6px; }
+  textarea { resize:vertical; min-height:76px; }
+  button { padding:8px 14px; border:0; border-radius:6px; background:var(--accent);
+    color:var(--on-accent); cursor:pointer; white-space:nowrap; }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .row { display:flex; gap:8px; margin-top:10px; }
+  .message { font-size:13px; margin:8px 0 0; min-height:0; } .message:empty { display:none; }
+  ul { list-style:none; margin:12px 0 0; padding:0; }
+  li { padding:8px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+  .turn { border-top:1px solid var(--line); margin-top:16px; padding-top:16px; }
+  .question { font-weight:600; overflow-wrap:anywhere; }
+  .answer { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0; }
+  details { border-top:1px solid var(--line); padding:8px 0; }
+  summary { cursor:pointer; overflow-wrap:anywhere; } details.cited summary { font-weight:600; }
+  .passage { white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; margin:8px 0 0; }
+  @media (max-width:760px) { .layout { grid-template-columns:minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<div class="layout">
+  <header><h1>RAG Server</h1>
+    <div class="muted">Trang test nội bộ. Xem đầy đủ API tại <a href="/docs">/docs</a>.</div></header>
+
+  <div class="stack">
+    <section>
+      <h2>1. Kho kiến thức</h2>
+      <label for="kb">Kho đang dùng</label>
+      <select id="kb"></select>
+      <form id="kb-form" class="row">
+        <input id="kb-name" placeholder="Tên kho mới" aria-label="Tên kho mới" maxlength="255" required>
+        <button>Tạo</button>
+      </form>
+      <p id="kb-message" class="message bad" role="alert"></p>
+    </section>
+    <section>
+      <h2>2. Tài liệu</h2>
+      <form id="upload-form">
+        <label for="file">PDF, DOCX, TXT hoặc MD, tối đa 20 MB</label>
+        <input id="file" type="file" accept=".pdf,.docx,.txt,.md" multiple required>
+        <div class="row"><button>Upload</button></div>
+      </form>
+      <p id="upload-message" class="message bad" role="alert"></p>
+      <ul id="documents"></ul>
+    </section>
+  </div>
+
+  <section>
+    <h2>3. Hỏi đáp</h2>
+    <form id="chat-form">
+      <textarea id="question" placeholder="Nhập câu hỏi về tài liệu đã upload" aria-label="Câu hỏi" maxlength="4000" required></textarea>
+      <div class="row"><button>Gửi</button></div>
+    </form>
+    <p id="chat-message" class="message bad" role="alert"></p>
+    <div id="chat" aria-live="polite"></div>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const STORE = "rag-test";
+// The API has no list endpoints yet, so this browser remembers what it created.
+const state = Object.assign({ kbs: [], current: null }, JSON.parse(localStorage.getItem(STORE) || "{}"));
+const save = () => localStorage.setItem(STORE, JSON.stringify(state));
+const currentKb = () => state.kbs.find((kb) => kb.id === state.current);
+
+// Document text is untrusted: everything is inserted as text, never as HTML.
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function api(path, options) {
+  let response;
+  try { response = await fetch("/v1" + path, options); }
+  catch { throw new Error("Không kết nối được tới server."); }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = Array.isArray(body.detail) ? body.detail.map((d) => d.msg).join("; ") : body.detail;
+    throw Object.assign(new Error(detail || `Lỗi ${response.status}`), { status: response.status });
+  }
+  return body;
+}
+const postJson = (path, data) => api(path, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+
+function onSubmit(formId, messageId, busyLabel, handler) {
+  const form = $(formId), button = form.querySelector("button"), label = button.textContent;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $(messageId).textContent = "";
+    button.disabled = true; button.textContent = busyLabel;
+    try { await handler(form); }
+    catch (error) { $(messageId).textContent = error.message; }
+    finally { button.disabled = false; button.textContent = label; }
+  });
+}
+function requireKb() {
+  const kb = currentKb();
+  if (!kb) throw new Error("Hãy tạo kho kiến thức trước.");
+  return kb;
+}
+
+function renderKbs() {
+  $("kb").replaceChildren(...(state.kbs.length
+    ? state.kbs.map((kb) => new Option(kb.name, kb.id, false, kb.id === state.current))
+    : [new Option("Chưa có kho nào", "")]));
+  $("kb").disabled = !state.kbs.length;
+}
+
+function describe(doc) {
+  if (doc.status === "published") return `Sẵn sàng, ${doc.chunk_count} đoạn`;
+  if (doc.status === "failed") return `Lỗi: ${doc.error || "không rõ"}`;
+  if (doc.status === "missing") return "Không còn trên server";
+  return `Đang xử lý ${doc.progress_percent || 0}%`;
+}
+function renderDocuments() {
+  const docs = currentKb()?.documents || [];
+  $("documents").replaceChildren(...docs.map((doc) => {
+    const item = el("li", "", doc.title);
+    item.append(el("div", doc.status === "failed" ? "muted bad" : "muted", describe(doc)));
+    return item;
+  }));
+}
+
+let polling = false;
+async function poll() {
+  if (polling) return;
+  polling = true;
+  const pending = () => state.kbs.flatMap((kb) => kb.documents).filter((doc) => doc.status === "processing");
+  while (pending().length) {
+    for (const doc of pending()) {
+      try { Object.assign(doc, await api(`/documents/${doc.id}`)); }
+      catch (error) { if (error.status === 404) doc.status = "missing"; }
+    }
+    save(); renderDocuments();
+    if (pending().length) await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  polling = false;
+}
+
+$("kb").addEventListener("change", () => {
+  state.current = $("kb").value; save(); renderDocuments(); $("chat").replaceChildren();
+});
+
+onSubmit("kb-form", "kb-message", "Đang tạo", async (form) => {
+  const kb = await postJson("/knowledge-bases", { name: $("kb-name").value });
+  state.kbs.push({ id: kb.id, name: kb.name, documents: [] });
+  state.current = kb.id;
+  save(); form.reset(); renderKbs(); renderDocuments(); $("chat").replaceChildren();
+});
+
+onSubmit("upload-form", "upload-message", "Đang upload", async (form) => {
+  const kb = requireKb(), errors = [];
+  for (const file of $("file").files) {
+    const data = new FormData();
+    data.append("file", file);
+    try {
+      kb.documents.unshift(await api(`/knowledge-bases/${kb.id}/documents`, { method: "POST", body: data }));
+      save(); renderDocuments();
+    } catch (error) { errors.push(`${file.name}: ${error.message}`); }
+  }
+  form.reset(); poll();
+  if (errors.length) throw new Error(errors.join(" "));
+});
+
+function renderTurn(question, result) {
+  const turn = el("div", "turn");
+  turn.append(el("div", "question", question));
+  if (result.answer) turn.append(el("div", "answer", result.answer));
+  if (result.notice) turn.append(el("p", "muted", result.notice));
+  for (const source of result.sources) {
+    const box = el("details", source.cited ? "cited" : "");
+    const page = source.page ? `, trang ${source.page}` : "";
+    box.append(el("summary", "", `[${source.number}] ${source.title}${page}${source.cited ? " (được trích dẫn)" : ""}`));
+    box.append(el("div", "muted", `Độ tương đồng ${source.score.toFixed(3)}`));
+    box.append(el("div", "passage", source.text));
+    turn.append(box);
+  }
+  if (result.model) turn.append(el("div", "muted",
+    `${result.model}: ${result.input_tokens} token vào, ${result.output_tokens} token ra`));
+  $("chat").prepend(turn);
+}
+
+onSubmit("chat-form", "chat-message", "Đang trả lời", async (form) => {
+  const question = $("question").value.trim();
+  renderTurn(question, await postJson("/chat", { knowledge_base_id: requireKb().id, question }));
+  form.reset();
+});
+$("question").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!$("chat-form").querySelector("button").disabled) $("chat-form").requestSubmit();
+  }
+});
+
+renderKbs(); renderDocuments(); poll();
+</script>
+</body>
+</html>
